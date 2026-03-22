@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1033520885552",
+    "project_id": "freemarket-b1374",
+    "storage_bucket": "freemarket-b1374.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033520885552:android:f4f7238e81a3e63397a2f5",
+        "android_client_info": {
+          "package_name": "com.freemarket"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBdpajRNa9PMVMfdlsJN27yoViCUYDSryA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
