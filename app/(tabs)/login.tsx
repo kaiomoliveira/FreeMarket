@@ -1,17 +1,21 @@
+import { AntDesign } from "@expo/vector-icons";
 import { Link, useRouter } from "expo-router";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
+import { ref, update } from "firebase/database";
 import React, { useState } from "react";
 import {
-    ImageBackground,
-    KeyboardAvoidingView,
-    Platform,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  ImageBackground,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { auth } from "../../config/firebaseConfig";
+import { auth, db, rtdb } from "../../config/firebaseConfig";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -36,7 +40,41 @@ export default function LoginScreen() {
       router.replace("/userPage");
     } catch (error: any) {
       console.error("Erro de Login:", error);
-      alert("E-mail ou senha incorretos.");
+      Alert.alert("Erro", "E-mail ou senha incorretos.");
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    if (Platform.OS === "web") {
+      try {
+        const provider = new GoogleAuthProvider();
+        const result = await signInWithPopup(auth, provider);
+        const user = result.user;
+
+        await setDoc(
+          doc(db, "users", user.uid),
+          {
+            nome: user.displayName || "Usuário",
+            email: user.email,
+            createdAt: new Date(),
+          },
+          { merge: true }
+        );
+        await update(ref(rtdb, "User/" + user.uid), {
+          nome: user.displayName || "Usuário",
+          email: user.email,
+        });
+
+        router.replace("/userPage");
+      } catch (error: any) {
+        console.error("Erro no login com Google:", error);
+        window.alert("Erro ao entrar com Google.");
+      }
+    } else {
+      Alert.alert(
+        "Aviso",
+        "O login com Google nativo requer configuração de Client IDs e bibliotecas adicionais. Utilize a plataforma Web para essa funcionalidade no momento."
+      );
     }
   };
 
@@ -96,6 +134,17 @@ export default function LoginScreen() {
             activeOpacity={0.8}
           >
             <Text style={styles.btnText}>Acessar sua conta</Text>
+          </TouchableOpacity>
+
+          <View style={styles.dividerContainer}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>OU</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <TouchableOpacity style={styles.btnGoogle} onPress={handleGoogleLogin}>
+            <AntDesign name="google" size={22} color="#DB4437" style={styles.googleIcon} />
+            <Text style={styles.btnGoogleText}>Entrar com Google</Text>
           </TouchableOpacity>
         </View>
 
@@ -208,6 +257,45 @@ const styles = StyleSheet.create({
   },
   btnText: {
     color: "#FFF",
+    fontSize: 16,
+    fontWeight: "bold",
+    letterSpacing: 1,
+  },
+  dividerContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 15,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#DDD",
+  },
+  dividerText: {
+    marginHorizontal: 10,
+    color: "#666",
+    fontWeight: "bold",
+    fontSize: 12,
+  },
+  btnGoogle: {
+    backgroundColor: "#FFF",
+    height: 60,
+    borderRadius: 12,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#DDD",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    elevation: 2,
+  },
+  googleIcon: {
+    marginRight: 10,
+  },
+  btnGoogleText: {
+    color: "#333",
     fontSize: 16,
     fontWeight: "bold",
     letterSpacing: 1,

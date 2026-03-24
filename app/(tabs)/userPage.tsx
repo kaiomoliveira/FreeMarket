@@ -17,6 +17,7 @@ import {
 import { useRouter } from "expo-router";
 import { signOut, updateProfile } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
+import { ref, get, child } from "firebase/database";
 import {
   ClipboardList, // Adicionado
   LogOut, // Adicionado
@@ -27,11 +28,13 @@ import {
   User, // Adicionado
   UserCircle
 } from "lucide-react-native";
-import { auth, db } from "../../config/firebaseConfig";
+import { auth, db, rtdb } from "../../config/firebaseConfig";
 
 export default function UserScreen() {
   const router = useRouter();
   const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [userPhone, setUserPhone] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -97,19 +100,47 @@ export default function UserScreen() {
         setIsLoggedIn(true);
 
         let fullName = "";
+        let email = "";
+        let phone = "";
 
         // Tenta buscar o nome do usuário do Firestore primeiro
         try {
           const userDoc = await getDoc(doc(db, "users", user.uid));
           if (userDoc.exists()) {
-            const nome = (userDoc.data().nome || "").toString().trim();
+            const data = userDoc.data();
+            const nome = (data.nome || "").toString().trim();
             if (nome) fullName = nome;
+            if (data.email) email = data.email.toString().trim();
+            
+            const rawPhone = data.celular || data.telefone || data.phone;
+            if (rawPhone) phone = rawPhone.toString().trim();
           }
         } catch (err) {
-          console.error("Erro ao buscar nome do usuário no Firestore:", err);
+          console.error("Erro ao buscar dados do usuário no Firestore:", err);
+        }
+
+        // Se o telefone ainda estiver vazio, tenta resgatar do Realtime Database (Legado)
+        if (!phone) {
+          try {
+            const dbRef = ref(rtdb);
+            const snapshot = await get(child(dbRef, `User/${user.uid}`));
+            if (snapshot.exists()) {
+              const data = snapshot.val();
+              const nome = (data.nome || "").toString().trim();
+              if (nome && !fullName) fullName = nome;
+              if (data.email && !email) email = data.email.toString().trim();
+              
+              const rawPhone = data.celular || data.telefone || data.phone;
+              if (rawPhone) phone = rawPhone.toString().trim();
+            }
+          } catch (err) {
+            console.error("Erro ao buscar dados do usuário no Realtime Database:", err);
+          }
         }
 
         // Se não encontrou no Firestore, tenta pelo Auth user
+        if (!email) email = user.email || "";
+        if (!phone) phone = user.phoneNumber || "Telefone não cadastrado";
         if (!fullName) {
           fullName = (user.displayName || auth.currentUser?.displayName || "").toString().trim();
         }
@@ -140,6 +171,8 @@ export default function UserScreen() {
 
         console.log("UserPage fullName resolved:", fullName, "auth.displayName:", user.displayName);
         setUserName(fullName);
+        setUserEmail(email);
+        setUserPhone(phone);
         setLoading(false);
       } else {
         setIsLoggedIn(false);
@@ -152,10 +185,10 @@ export default function UserScreen() {
   }, [router]);
 
   const menuItems = [
-    { id: 1, title: "Meus Pedidos", icon: <ShoppingCart color="#007BFF" size={30} /> },
-    { id: 2, title: "Endereços de Entrega", icon: <MapPin color="#007BFF" size={30} /> },
-    { id: 3, title: "Produtos Comprados", icon: <Package color="#007BFF" size={30} /> },
-    { id: 4, title: "Formas de Pagamento", icon: <ClipboardList color="#007BFF" size={30} /> },
+    { id: 1, title: "Meus Pedidos", icon: <ShoppingCart color="#007BFF" size={30} />, route: "" },
+    { id: 2, title: "Endereços de Entrega", icon: <MapPin color="#007BFF" size={30} />, route: "/Address" },
+    { id: 3, title: "Produtos Comprados", icon: <Package color="#007BFF" size={30} />, route: "" },
+    { id: 4, title: "Formas de Pagamento", icon: <ClipboardList color="#007BFF" size={30} />, route: "" },
   ];
 
   if (loading) {
@@ -177,6 +210,8 @@ export default function UserScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.welcomeText}>Olá, </Text>
               <Text style={styles.nameText}>{userName || "Usuário"}</Text>
+              {userEmail ? <Text style={styles.infoText}>{userEmail}</Text> : null}
+              {userPhone ? <Text style={styles.infoText}>{userPhone}</Text> : null}
             </View>
 
             <TouchableOpacity
@@ -240,7 +275,11 @@ export default function UserScreen() {
             <Text style={styles.sectionTitle}>Acesso Rápido</Text>
             <View style={styles.grid}>
               {menuItems.map((item) => (
-                <TouchableOpacity key={item.id} style={styles.gridItem}>
+                <TouchableOpacity 
+                  key={item.id} 
+                  style={styles.gridItem}
+                  onPress={() => item.route ? router.push(item.route as any) : null}
+                >
                   <View style={styles.iconContainer}>{item.icon}</View>
                   <Text style={styles.gridText}>{item.title}</Text>
                 </TouchableOpacity>
@@ -279,7 +318,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   welcomeText: { fontSize: 16, color: "#666" },
-  nameText: { fontSize: 22, fontWeight: "bold", color: "#007BFF" },
+  nameText: { fontSize: 22, fontWeight: "bold", color: "#007BFF", marginBottom: 2 },
+  infoText: { fontSize: 14, color: "#555", marginTop: 2 },
   profileBtn: {
     backgroundColor: "#E8F2FF",
     padding: 12,

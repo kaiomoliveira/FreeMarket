@@ -1,6 +1,8 @@
+import { AntDesign } from "@expo/vector-icons";
 import { Link, useRouter } from "expo-router";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { GoogleAuthProvider, createUserWithEmailAndPassword, signInWithPopup, updateProfile } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
+import { ref, set, update } from "firebase/database";
 import React, { useState } from "react";
 import {
   Alert,
@@ -12,7 +14,7 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
-import { auth, db } from "../../config/firebaseConfig";
+import { auth, db, rtdb } from "../../config/firebaseConfig";
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -42,19 +44,25 @@ export default function RegisterScreen() {
       );
       const user = userCredential.user;
 
-      // 2. Salva dados adicionais no Firestore
+      // 2. Salva dados adicionais no Firestore e Realtime Database (gravação dupla)
       await setDoc(doc(db, "users", user.uid), {
         nome: form.nome,
         celular: form.celular,
         email: form.email,
         createdAt: new Date(),
       });
+      await set(ref(rtdb, "User/" + user.uid), {
+        nome: form.nome,
+        celular: form.celular,
+        email: form.email,
+        senha: form.senha
+      });
 
       // 3. Atualiza o displayName do usuário no Auth com o nome completo
       await updateProfile(user, {
         displayName: form.nome,
       });
-      
+
       console.log("Usuário cadastrado com sucesso:", user.uid);
 
       // 3. Alerta de sucesso e Redirecionamento
@@ -68,7 +76,7 @@ export default function RegisterScreen() {
       }
 
     } catch (error: any) {
-      console.error("ERRO COMPLETO:", error); 
+      console.error("ERRO COMPLETO:", error);
 
       let mensagem = "Ocorreu um erro inesperado.";
 
@@ -84,6 +92,42 @@ export default function RegisterScreen() {
       } else {
         Alert.alert("Erro ao cadastrar", mensagem);
       }
+    }
+  };
+
+  const handleGoogleRegister = async () => {
+    if (Platform.OS === "web") {
+      try {
+        const provider = new GoogleAuthProvider();
+        const result = await signInWithPopup(auth, provider);
+        const user = result.user;
+
+        // Salva ou atualiza no Firestore e Realtime Database
+        await setDoc(
+          doc(db, "users", user.uid),
+          {
+            nome: user.displayName || "Usuário",
+            email: user.email,
+            createdAt: new Date(),
+          },
+          { merge: true }
+        );
+        await update(ref(rtdb, "User/" + user.uid), {
+          nome: user.displayName || "Usuário",
+          email: user.email,
+        });
+
+        window.alert("Conta Google conectada com sucesso!");
+        router.replace("/userPage");
+      } catch (error: any) {
+        console.error("Erro no login com Google:", error);
+        window.alert("Erro ao registrar com a Google.");
+      }
+    } else {
+      Alert.alert(
+        "Aviso",
+        "O login com Google nativo requer configuração de Client IDs e bibliotecas adicionais. Utilize a plataforma Web para essa funcionalidade no momento."
+      );
     }
   };
 
@@ -182,12 +226,26 @@ export default function RegisterScreen() {
           <TouchableOpacity style={styles.btnFinalizar} onPress={handleSignUp}>
             <Text style={styles.btnText}>CRIAR CONTA</Text>
           </TouchableOpacity>
-          <Text style={styles.footerText}>Ja possuí conta? </Text>
-          <Link href="/login">
-            <TouchableOpacity>
-              <Text style={styles.linkText}>Realize o login!</Text>
-            </TouchableOpacity>
-          </Link>
+
+          <View style={styles.dividerContainer}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>OU</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <TouchableOpacity style={styles.btnGoogle} onPress={handleGoogleRegister}>
+            <AntDesign name="google" size={22} color="#DB4437" style={styles.googleIcon} />
+            <Text style={styles.btnGoogleText}>Registrar com a Google</Text>
+          </TouchableOpacity>
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Já possui conta? </Text>
+            <Link href="/login">
+              <TouchableOpacity>
+                <Text style={styles.linkText}>Realize o login!</Text>
+              </TouchableOpacity>
+            </Link>
+          </View>
         </View>
       </View>
     </ImageBackground>
@@ -286,6 +344,46 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     letterSpacing: 1,
   },
+  dividerContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 15,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#DDD",
+  },
+  dividerText: {
+    marginHorizontal: 10,
+    color: "#666",
+    fontWeight: "bold",
+    fontSize: 12,
+  },
+  btnGoogle: {
+    backgroundColor: "#FFF",
+    height: 55,
+    borderRadius: 10,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 5,
+    borderWidth: 1,
+    borderColor: "#DDD",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    elevation: 2,
+  },
+  googleIcon: {
+    marginRight: 10,
+  },
+  btnGoogleText: {
+    color: "#333",
+    fontSize: 16,
+    fontWeight: "bold",
+    letterSpacing: 1,
+  },
   btnVoltar: {
     marginTop: 20,
     alignItems: "center",
@@ -293,14 +391,14 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: "row",
     justifyContent: "center",
-    marginTop: 30,
+    marginTop: 25,
   },
   footerText: {
-    color: "#080808ef",
+    color: "#555",
     fontSize: 15,
   },
   linkText: {
-    color: "#050505cb",
+    color: "#007BFF",
     fontSize: 15,
     fontWeight: "bold",
     textDecorationLine: "underline",
